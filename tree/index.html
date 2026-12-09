@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>圣诞树留言墙 · Merry Christmas</title>
+<meta name="description" content="把想说的话挂到圣诞树上，再把整棵树分享给朋友。">
+<style>
+/* ============ 设计令牌 ============ */
+:root{
+  --bg:#06130f;
+  --bg-deep:#030b08;
+  --surface:rgba(255,255,255,.045);
+  --surface-2:rgba(255,255,255,.075);
+  --border:rgba(255,255,255,.11);
+  --border-strong:rgba(255,255,255,.22);
+  --text:#eef4ef;
+  --muted:#9db3a7;
+  --gold:#f2c66d;
+  --gold-deep:#d9a441;
+  --red:#e05d5d;
+  --ice:#8fd3e8;
+  --green:#2f9e6a;
+  --radius-sm:8px;
+  --radius-md:14px;
+  --radius-lg:22px;
+  --radius-full:999px;
+  --dur-fast:150ms;
+  --dur:220ms;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --shadow:0 18px 50px -20px rgba(0,0,0,.75);
+  --font-display:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,"Times New Roman",serif;
+  --font-body:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(1200px 700px at 50% -10%, #123326 0%, transparent 60%),
+    radial-gradient(900px 600px at 100% 100%, #1a1020 0%, transparent 55%),
+    var(--bg);
+  background-attachment:fixed;
+  color:var(--text);
+  font-family:var(--font-body);
+  line-height:1.7;
+  font-size:16px;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+a{color:var(--gold);text-decoration:none}
+::selection{background:rgba(242,198,109,.3)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:4px}
+
+/* ============ 背景 ============ */
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:.85}
+.glow{
+  position:fixed;width:60vmax;height:60vmax;border-radius:50%;
+  filter:blur(90px);opacity:.16;pointer-events:none;z-index:0;
+}
+.glow--gold{background:#f2c66d;top:-20vmax;left:-15vmax}
+.glow--red{background:#c9434d;bottom:-25vmax;right:-18vmax}
+
+/* ============ 顶栏 ============ */
+.topbar{
+  position:relative;z-index:5;
+  display:flex;align-items:center;gap:16px;
+  padding:20px clamp(16px,4vw,40px);
+  border-bottom:1px solid var(--border);
+  backdrop-filter:blur(14px);
+  background:rgba(6,19,15,.55);
+  position:sticky;top:0;
+}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand__mark{
+  width:38px;height:38px;border-radius:12px;display:grid;place-items:center;
+  background:linear-gradient(145deg,rgba(242,198,109,.22),rgba(224,93,93,.18));
+  border:1px solid var(--border-strong);font-size:19px;flex:none;
+}
+.brand__text{min-width:0}
+.brand__title{
+  font-family:var(--font-display);font-size:19px;letter-spacing:.04em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.brand__sub{font-size:11.5px;color:var(--muted);letter-spacing:.16em;text-transform:uppercase}
+.topbar__right{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 18px;border-radius:var(--radius-full);
+  border:1px solid var(--border);
+  background:var(--surface);
+  font-size:14px;font-weight:500;
+  transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease),transform var(--dur-fast) var(--ease);
+  white-space:nowrap;
+}
+.btn:hover{background:var(--surface-2);border-color:var(--border-strong)}
+.btn:active{transform:scale(.97)}
+.btn--gold{
+  background:linear-gradient(135deg,var(--gold) 0%,var(--gold-deep) 100%);
+  color:#2a1c05;border-color:transparent;font-weight:600;
+  box-shadow:0 10px 26px -12px rgba(242,198,109,.8);
+}
+.btn--gold:hover{background:linear-gradient(135deg,#ffd98a 0%,var(--gold) 100%);border-color:transparent}
+.btn--ghost{background:transparent}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+
+.chip{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:7px 14px 7px 8px;border-radius:var(--radius-full);
+  border:1px solid var(--border);background:var(--surface);font-size:13.5px;
+}
+.chip__avatar{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:#08120d}
+
+/* ============ 布局 ============ */
+.layout{
+  position:relative;z-index:2;
+  display:grid;gap:clamp(24px,4vw,56px);
+  max-width:1180px;margin:0 auto;
+  padding:clamp(24px,4vw,56px) clamp(16px,4vw,40px) 90px;
+  align-items:start;
+}
+@media (min-width:960px){
+  .layout{grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+  .stage{position:sticky;top:96px}
+}
+
+/* ============ 舞台 ============ */
+.stage{display:flex;flex-direction:column;gap:18px}
+.hero{padding:8px 0 0}
+.hero__eyebrow{
+  font-size:11.5px;letter-spacing:.28em;text-transform:uppercase;
+  color:var(--gold);margin-bottom:14px;font-weight:600;
+}
+.hero__title{
+  font-family:var(--font-display);
+  font-size:clamp(30px,4.6vw,44px);line-height:1.25;letter-spacing:.01em;
+}
+.hero__title em{font-style:normal;color:var(--gold)}
+.hero__lead{margin-top:14px;color:var(--muted);font-size:15px;max-width:32em}
+
+.tree-card{
+  position:relative;border-radius:var(--radius-lg);
+  border:1px solid var(--border);
+  background:
+    radial-gradient(120% 80% at 50% 0%, rgba(47,158,106,.16), transparent 60%),
+    rgba(255,255,255,.02);
+  padding:clamp(10px,2vw,20px);
+  overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.tree-card::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.05),transparent 30%);
+}
+#tree{width:100%;height:auto;display:block;position:relative;z-index:1}
+
+/* 星星呼吸（不动树体，保证挂饰可点中） */
+@keyframes starGlow{0%,100%{opacity:.55}50%{opacity:1}}
+.star-glow{animation:starGlow 3.4s ease-in-out infinite}
+
+/* 彩灯 */
+.light{animation:twinkle 2.6s ease-in-out infinite}
+@keyframes twinkle{
+  0%,100%{opacity:.25;transform:scale(.85)}
+  50%{opacity:1;transform:scale(1.15)}
+}
+
+/* 挂饰：外层管定位（SVG transform 属性），内层管缩放（CSS transform），避免互相覆盖 */
+.orn{cursor:pointer}
+.orn__inner{transition:transform var(--dur) var(--ease),filter var(--dur) var(--ease);transform-origin:0 0}
+.orn:hover .orn__inner,.orn:focus-visible .orn__inner{transform:scale(1.22);filter:brightness(1.2) drop-shadow(0 0 9px rgba(242,198,109,.9))}
+.orn.is-new .orn__inner{animation:ornPop .55s var(--ease) both}
+@keyframes ornPop{
+  0%{opacity:0;transform:scale(.2)}
+  60%{opacity:1;transform:scale(1.3)}
+  100%{opacity:1;transform:scale(1)}
+}
+.orn.is-mine .orn__ring{opacity:1}
+.orn__ring{opacity:0;transition:opacity var(--dur) var(--ease)}
+
+.tree-hint{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:12.5px;color:var(--muted);padding:10px 0 2px;
+}
+.tree-hint kbd{
+  font-family:var(--font-body);font-size:11px;padding:2px 7px;border-radius:5px;
+  background:var(--surface-2);border:1px solid var(--border);color:var(--text);
+}
+
+/* 倒计时 */
+.countdown{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
+  padding:16px;border-radius:var(--radius-md);
+  border:1px solid var(--border);background:var(--surface);
+}
+.cd__cell{text-align:center}
+.cd__num{
+  font-family:var(--font-display);font-size:clamp(22px,3vw,30px);
+  color:var(--gold);font-variant-numeric:tabular-nums;line-height:1.2;
+}
+.cd__label{font-size:10.5px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin-top:2px}
+
+/* ============ 留言墙 ============ */
+.wall{display:flex;flex-direction:column;gap:18px;min-width:0}
+.panel{
+  border:1px solid var(--border);border-radius:var(--radius-lg);
+  background:var(--surface);padding:18px;
+  backdrop-filter:blur(10px);
+}
+.panel__head{display:flex;align-items:baseline;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.panel__title{font-family:var(--font-display);font-size:19px;letter-spacing:.02em}
+.panel__count{font-size:12.5px;color:var(--muted)}
+
+.composer{display:flex;flex-direction:column;gap:12px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field__label{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.input,.textarea{
+  width:100%;border:1px solid var(--border);border-radius:var(--radius-sm);
+  background:rgba(0,0,0,.22);color:var(--text);
+  padding:11px 13px;font:inherit;font-size:14.5px;
+  transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease);
+}
+.input::placeholder,.textarea::placeholder{color:rgba(157,179,167,.55)}
+.input:focus,.textarea:focus{outline:none;border-color:var(--gold);background:rgba(0,0,0,.32)}
+.textarea{min-height:88px;resize:vertical;line-height:1.65}
+.composer__foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.composer__count{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.composer__count.is-over{color:var(--red)}
+
+.tabs{display:flex;gap:6px;padding:4px;border-radius:var(--radius-full);background:rgba(0,0,0,.22);width:fit-content}
+.tab{
+  padding:7px 16px;border-radius:var(--radius-full);font-size:13px;color:var(--muted);
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.tab:hover{color:var(--text)}
+.tab.is-active{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border)}
+
+.list{display:flex;flex-direction:column;gap:12px;list-style:none}
+.msg{
+  position:relative;padding:16px 16px 14px;border-radius:var(--radius-md);
+  border:1px solid var(--border);
+  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
+  animation:msgIn .34s var(--ease) both;
+  transition:border-color var(--dur) var(--ease),transform var(--dur) var(--ease);
+}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg:hover{border-color:var(--border-strong);transform:translateY(-1px)}
+.msg.is-mine{border-color:rgba(242,198,109,.42);background:linear-gradient(180deg,rgba(242,198,109,.09),rgba(242,198,109,.02))}
+.msg__top{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.avatar{
+  width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+  font-size:13px;font-weight:600;color:#08120d;flex:none;
+  box-shadow:0 4px 12px -4px rgba(0,0,0,.6);
+}
+.msg__name{font-size:13.5px;font-weight:500}
+.msg__time{font-size:11.5px;color:var(--muted);margin-left:auto}
+.msg__text{font-size:14.5px;line-height:1.75;word-break:break-word;white-space:pre-wrap}
+.msg__foot{display:flex;align-items:center;gap:12px;margin-top:10px}
+.msg__tag{font-size:11px;color:var(--muted);letter-spacing:.06em}
+.msg__del{font-size:11.5px;color:var(--muted);padding:2px 0}
+.msg__del:hover{color:var(--red)}
+
+.empty{
+  text-align:center;padding:44px 20px;border-radius:var(--radius-md);
+  border:1px dashed var(--border);color:var(--muted);
+}
+.empty__icon{font-size:34px;margin-bottom:12px;filter:grayscale(.3)}
+.empty__title{font-family:var(--font-display);font-size:17px;color:var(--text);margin-bottom:6px}
+.empty__hint{font-size:13px}
+
+/* ============ 弹窗 ============ */
+dialog{
+  border:1px solid var(--border);border-radius:var(--radius-lg);
+  background:#0a1a14;color:var(--text);padding:0;
+  width:min(440px,calc(100vw - 32px));
+  box-shadow:0 40px 90px -30px rgba(0,0,0,.9);
+}
+dialog::backdrop{background:rgba(2,8,6,.72);backdrop-filter:blur(4px)}
+.dialog__body{padding:24px}
+.dialog__title{font-family:var(--font-display);font-size:20px;margin-bottom:6px}
+.dialog__sub{font-size:13.5px;color:var(--muted);margin-bottom:18px}
+.dialog__close{
+  position:absolute;top:12px;right:12px;width:32px;height:32px;border-radius:50%;
+  display:grid;place-items:center;color:var(--muted);font-size:18px;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease);
+}
+.dialog__close:hover{background:var(--surface-2);color:var(--text)}
+.dialog__actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
+
+/* ============ 提示 ============ */
+.toast-wrap{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center}
+.toast{
+  padding:11px 20px;border-radius:var(--radius-full);
+  background:rgba(12,30,23,.96);border:1px solid var(--border-strong);
+  font-size:13.5px;box-shadow:var(--shadow);
+  animation:toastIn .26s var(--ease) both;max-width:88vw;text-align:center;
+}
+.toast--ok{border-color:rgba(47,158,106,.6)}
+.toast--err{border-color:rgba(224,93,93,.6)}
+.toast.is-out{animation:toastOut .24s var(--ease) both}
+@keyframes toastIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateY(8px)}}
+
+/* ============ 页脚 ============ */
+.foot{
+  position:relative;z-index:2;text-align:center;padding:0 20px 60px;
+  color:var(--muted);font-size:12.5px;line-height:1.9;
+}
+.foot kbd{font-family:var(--font-body);font-size:11px;padding:2px 6px;border-radius:4px;background:var(--surface-2);border:1px solid var(--border)}
+
+@media (max-width:640px){
+  .topbar{flex-wrap:wrap;padding:12px 16px;row-gap:12px}
+  .brand{width:100%}
+  .brand__title{font-size:17px}
+  .topbar__right{width:100%;margin-left:0;justify-content:space-between}
+  .brand__sub{display:none}
+  .btn{padding:9px 14px;font-size:13px}
+  .countdown{padding:12px 8px}
+}
+</style>
+</head>
+<body>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<div class="glow glow--gold" aria-hidden="true"></div>
+<div class="glow glow--red" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="brand__mark" aria-hidden="true">🎄</div>
+    <div class="brand__text">
+      <div class="brand__title">圣诞树留言墙</div>
+      <div class="brand__sub">Merry Christmas</div>
+    </div>
+  </div>
+  <div class="topbar__right">
+    <button class="chip" id="identityBtn" type="button" aria-label="修改昵称">
+      <span class="chip__avatar" id="chipAvatar">?</span>
+      <span id="chipName">未登录</span>
+    </button>
+    <button class="btn btn--gold" id="shareBtn" type="button">🔗 分享这棵树</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <!-- 左：树 -->
+  <section class="stage" aria-label="圣诞树">
+    <div class="hero">
+      <div class="hero__eyebrow">Write a wish · Light a light</div>
+      <h1 class="hero__title">把想说的话，<br>挂在<em>圣诞树</em>上。</h1>
+      <p class="hero__lead">每一条留言都会变成树上的一个挂饰。写完之后，把这棵树分享给你想让它看见的人。</p>
+    </div>
+
+    <div class="tree-card">
+      <svg id="tree" viewBox="0 0 360 460" role="img" aria-label="一棵挂满留言的圣诞树">
+        <defs>
+          <linearGradient id="gStar" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fff3c4"/>
+            <stop offset="100%" stop-color="#e0a93c"/>
+          </linearGradient>
+          <linearGradient id="gTree" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1d7a4f"/>
+            <stop offset="100%" stop-color="#0d3f28"/>
+          </linearGradient>
+          <linearGradient id="gTrunk" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#7a5233"/>
+            <stop offset="100%" stop-color="#4a3018"/>
+          </linearGradient>
+          <radialGradient id="gGold" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#ffe6a8"/>
+            <stop offset="60%" stop-color="#e8b34a"/>
+            <stop offset="100%" stop-color="#a9741c"/>
+          </radialGradient>
+          <radialGradient id="gRed" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#ffb3b3"/>
+            <stop offset="60%" stop-color="#dd5050"/>
+            <stop offset="100%" stop-color="#8e2222"/>
+          </radialGradient>
+          <radialGradient id="gIce" cx="35%" cy="30%" r="70%">
+            <stop offset="0%" stop-color="#e6f8ff"/>
+            <stop offset="60%" stop-color="#7fc9e4"/>
+            <stop offset="100%" stop-color="#2f7a94"/>
+          </radialGradient>
+          <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="2.4"/>
+          </filter>
+        </defs>
+
+        <!-- 地面光晕 -->
+        <ellipse cx="180" cy="452" rx="150" ry="14" fill="#2f9e6a" opacity=".13" filter="url(#soft)"/>
+
+        <g class="tree-body">
+          <!-- 树干 -->
+          <rect x="166" y="396" width="28" height="52" rx="5" fill="url(#gTrunk)"/>
+
+          <!-- 三层树冠 -->
+          <polygon points="180,138 28,344 332,344" fill="url(#gTree)" opacity=".92"/>
+          <polygon points="180,74 62,262 298,262" fill="#1a8a57" opacity=".95"/>
+          <polygon points="180,22 96,196 264,196" fill="#22a065"/>
+
+          <!-- 星星 -->
+          <polygon class="star-glow" points="180,4 189,20 207,23 194,36 197,54 180,45 163,54 166,36 153,23 171,20"
+                   fill="url(#gStar)" filter="url(#soft)" opacity=".95"/>
+          <polygon points="180,10 187,23 201,25 191,35 193,50 180,43 167,50 169,35 159,25 173,23"
+                   fill="url(#gStar)"/>
+
+          <!-- 彩灯 -->
+          <g id="lights"></g>
+          <!-- 挂饰 -->
+          <g id="ornaments"></g>
+        </g>
+      </svg>
+    </div>
+
+    <div class="tree-hint">点击树上的挂饰查看留言 · <kbd>Tab</kbd> 可用键盘逐个浏览</div>
+
+    <div class="countdown" id="countdown" aria-label="距离圣诞节还有">
+      <div class="cd__cell"><div class="cd__num" id="cdD">--</div><div class="cd__label">天</div></div>
+      <div class="cd__cell"><div class="cd__num" id="cdH">--</div><div class="cd__label">时</div></div>
+      <div class="cd__cell"><div class="cd__num" id="cdM">--</div><div class="cd__label">分</div></div>
+      <div class="cd__cell"><div class="cd__num" id="cdS">--</div><div class="cd__label">秒</div></div>
+    </div>
+  </section>
+
+  <!-- 右：墙 -->
+  <section class="wall" aria-label="留言墙">
+    <div class="panel">
+      <div class="panel__head">
+        <h2 class="panel__title">写下留言</h2>
+        <span class="panel__count" id="msgCount">共 0 条</span>
+      </div>
+      <form class="composer" id="composer" novalidate>
+        <div class="field">
+          <label class="field__label" for="nameInput">署名</label>
+          <input class="input" id="nameInput" type="text" maxlength="16" placeholder="你的名字" autocomplete="nickname">
+        </div>
+        <div class="field">
+          <label class="field__label" for="textInput">想说的话</label>
+          <textarea class="textarea" id="textInput" maxlength="200" placeholder="写点什么，挂到树上…（200 字以内）"></textarea>
+        </div>
+        <div class="composer__foot">
+          <button class="btn btn--gold" type="submit">🎄 挂上树</button>
+          <button class="btn btn--ghost" type="button" id="clearBtn">清空</button>
+          <span class="composer__count" id="charCount">0 / 200</span>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <div class="panel__head">
+        <h2 class="panel__title">树上的留言</h2>
+        <span class="panel__count" id="sourceTag"></span>
+      </div>
+      <div class="tabs" role="tablist" aria-label="筛选留言" style="margin-bottom:16px">
+        <button class="tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">全部</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-filter="mine">我的</button>
+        <button class="tab" type="button" role="tab" aria-selected="false" data-filter="latest">最新</button>
+      </div>
+      <ul class="list" id="list"></ul>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>留言保存在你的浏览器里 · 分享链接会把整棵树打包进网址</p>
+  <p style="margin-top:6px;opacity:.7">按 <kbd>Esc</kbd> 关闭弹窗 · 支持 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 快速提交</p>
+</footer>
+
+<!-- 查看留言 -->
+<dialog id="viewDialog" aria-labelledby="viewTitle">
+  <div class="dialog__body">
+    <button class="dialog__close" type="button" data-close aria-label="关闭">✕</button>
+    <div class="dialog__title" id="viewTitle">树上的留言</div>
+    <div class="dialog__sub" id="viewMeta"></div>
+    <p id="viewText" style="font-size:15.5px;line-height:1.85;white-space:pre-wrap;word-break:break-word"></p>
+    <div class="dialog__actions">
+      <button class="btn" type="button" data-close>关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- 设置昵称 -->
+<dialog id="idDialog" aria-labelledby="idTitle">
+  <div class="dialog__body">
+    <button class="dialog__close" type="button" data-close aria-label="关闭">✕</button>
+    <div class="dialog__title" id="idTitle">你叫什么名字？</div>
+    <div class="dialog__sub">这个名字会显示在你挂上去的每一个挂饰上，只保存在本地。</div>
+    <form id="idForm">
+      <input class="input" id="idInput" type="text" maxlength="16" placeholder="输入昵称" autocomplete="off" style="margin-bottom:4px">
+      <div class="dialog__actions">
+        <button class="btn btn--gold" type="submit">就这个名字</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     配置：静态站默认用 localStorage。
+     要升级成真正的多人共享，把 storage 换成 'remote'，
+     并实现下面 RemoteAdapter 的三个方法（接 Supabase / LeanCloud 均可）。
+     ========================================================= */
+  const CONFIG = {
+    storage: 'local',        // 'local' | 'remote'
+    maxOnTree: 40,           // 树上最多挂多少个挂饰
+    maxText: 200,
+    maxShareLength: 7000     // 超过这个长度就提示改用截图分享
+  };
+
+  const KEY = 'xmaswall.v1';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+  /* ---------------- 状态 ---------------- */
+  const state = {
+    messages: [],            // {id, name, text, ts, hue}
+    me: null,                // {name, hue}
+    filter: 'all',
+    source: 'local'          // 'local' | 'shared'
+  };
+
+  /* ---------------- 工具 ---------------- */
+  const pad = n => String(n).padStart(2, '0');
+
+  function hashHue(str) {
+    let h = 0;
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return h % 360;
+  }
+  function hueToBg(h) {
+    return `hsl(${h} 72% 62%)`;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+  function relTime(ts) {
+    const diff = Date.now() - ts;
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return '刚刚';
+    if (m < 60) return m + ' 分钟前';
+    const h = Math.floor(m / 60);
+    if (h < 24) return h + ' 小时前';
+    const d = Math.floor(h / 24);
+    if (d < 7) return d + ' 天前';
+    const dt = new Date(ts);
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  }
+
+  /* ---------------- 压缩 / 解压（用于分享链接） ---------------- */
+  function b64encode(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function b64decode(str) {
+    let s = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function compress(text) {
+    const bytes = new TextEncoder().encode(text);
+    if (typeof CompressionStream !== 'undefined') {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+        const buf = await new Response(stream).arrayBuffer();
+        return b64encode(new Uint8Array(buf));
+      } catch (e) { /* 回退 */ }
+    }
+    return b64encode(bytes);
+  }
+  async function decompress(str) {
+    const bytes = b64decode(str);
+    if (typeof DecompressionStream !== 'undefined') {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return await new Response(stream).text();
+      } catch (e) { /* 回退 */ }
+    }
+    return new TextDecoder().decode(bytes);
+  }
+
+  /* ---------------- 存储适配器 ---------------- */
+  const LocalAdapter = {
+    load() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (Array.isArray(d.messages)) state.messages = d.messages;
+        if (d.me && d.me.name) state.me = d.me;
+      } catch (e) { /* 损坏的数据直接忽略 */ }
+    },
+    save() {
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ messages: state.messages, me: state.me }));
+      } catch (e) { /* 隐私模式等场景 */ }
+    }
+  };
+
+  // 预留：接 Supabase / LeanCloud 时替换成真正的网络请求
+  const RemoteAdapter = {
+    async load() { /* TODO: GET 留言列表 */ },
+    async save() { /* TODO: POST 新留言 */ }
+  };
+
+  const store = CONFIG.storage === 'remote' ? RemoteAdapter : LocalAdapter;
+  function persist() {
+    if (CONFIG.storage === 'local') LocalAdapter.save();
+    else RemoteAdapter.save().catch(() => {});
+  }
+
+  /* ---------------- 分享链接 ---------------- */
+  async function buildShareUrl() {
+    const payload = JSON.stringify({ v: 1, messages: state.messages });
+    const enc = await compress(payload);
+    return location.origin + location.pathname + '#w=' + enc;
+  }
+
+  async function importFromHash() {
+    const m = location.hash.match(/[#&]w=([^&]+)/);
+    if (!m) return false;
+    try {
+      const json = await decompress(m[1]);
+      const data = JSON.parse(json);
+      if (data && Array.isArray(data.messages)) {
+        state.messages = data.messages.filter(x => x && typeof x.text === 'string');
+        state.source = 'shared';
+        return true;
+      }
+    } catch (e) {
+      console.warn('分享链接解析失败', e);
+    }
+    return false;
+  }
+
+  /* ---------------- 提示 ---------------- */
+  let toastTimer = null;
+  function toast(msg, type) {
+    const wrap = $('#toastWrap');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type === 'ok' ? ' toast--ok' : type === 'err' ? ' toast--err' : '');
+    el.textContent = msg;
+    wrap.appendChild(el);
+    clearTimeout(toastTimer);
+    setTimeout(() => {
+      el.classList.add('is-out');
+      setTimeout(() => el.remove(), 260);
+    }, 2400);
+  }
+
+  /* ---------------- 身份 ---------------- */
+  function openIdentity(name) {
+    const dlg = $('#idDialog');
+    $('#idInput').value = name || (state.me ? state.me.name : '');
+    dlg.showModal();
+    setTimeout(() => $('#idInput').focus(), 60);
+  }
+  function setIdentity(name) {
+    const clean = String(name || '').trim().slice(0, 16);
+    if (!clean) { toast('总得有个名字吧', 'err'); return false; }
+    state.me = { name: clean, hue: hashHue(clean) };
+    persist();
+    renderIdentity();
+    render();
+    toast('欢迎，' + clean, 'ok');
+    return true;
+  }
+  function renderIdentity() {
+    const name = state.me ? state.me.name : null;
+    $('#chipName').textContent = name || '未登录';
+    const av = $('#chipAvatar');
+    if (name) {
+      av.textContent = name.slice(0, 1).toUpperCase();
+      av.style.background = hueToBg(state.me.hue);
+    } else {
+      av.textContent = '?';
+      av.style.background = 'rgba(255,255,255,.14)';
+    }
+    if (name && !$('#nameInput').value) $('#nameInput').value = name;
+  }
+
+  /* ---------------- 圣诞树 ---------------- */
+  function buildLights() {
+    const g = $('#lights');
+    const rnd = mulberry32(20261225);
+    const pts = [];
+    for (let i = 0; i < 26; i++) {
+      const t = i / 25;
+      const y = 150 + t * 190;
+      const half = (y - 140) / 200 * 150;
+      const x = 180 + (rnd() * 2 - 1) * half * 0.9;
+      pts.push({ x, y, d: rnd() * 2.4 });
+    }
+    g.innerHTML = pts.map(p =>
+      `<circle class="light" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="2.6"
+        fill="${p.d > 1.6 ? '#ffe6a8' : p.d > 0.8 ? '#ffb3b3' : '#cdefff'}"
+        style="animation-delay:${p.d.toFixed(2)}s"/>`
+    ).join('');
+  }
+
+  function ornamentPoints(n) {
+    const out = [];
+    const rnd = mulberry32(9182736);
+    for (let i = 0; i < n; i++) {
+      // 按层均匀分布，避免全部挤在中间
+      const t = (i + 0.5) / n;
+      const y = 152 + t * 182 + (rnd() - 0.5) * 8;
+      const half = (y - 140) / 200 * 150;
+      const side = i % 2 === 0 ? -1 : 1;          // 左右交替
+      const x = 180 + side * (0.2 + rnd() * 0.62) * half;
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  const ORN_FILL = ['url(#gGold)', 'url(#gRed)', 'url(#gIce)'];
+
+  function renderTree() {
+    const layer = $('#ornaments');
+    const shown = state.messages.slice(-CONFIG.maxOnTree);
+    if (!shown.length) {
+      layer.innerHTML = '';
+      return;
+    }
+    const pts = ornamentPoints(shown.length);
+    const frag = document.createDocumentFragment();
+
+    shown.forEach((m, i) => {
+      const p = pts[i];
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'orn' + (m.justAdded ? ' is-new' : '') +
+        (state.me && m.name === state.me.name ? ' is-mine' : ''));
+      g.setAttribute('transform', `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+      g.setAttribute('tabindex', '0');
+      g.setAttribute('role', 'button');
+      g.setAttribute('aria-label', `查看 ${m.name} 的留言`);
+      g.dataset.id = m.id;
+
+      const fill = ORN_FILL[i % ORN_FILL.length];
+      g.innerHTML =
+        `<g class="orn__inner">
+           <line x1="0" y1="-13" x2="0" y2="-4" stroke="rgba(255,255,255,.35)" stroke-width="1.2"/>
+           <circle class="orn__ball" r="7.5" fill="${fill}"/>
+           <ellipse cx="-2.4" cy="-2.8" rx="2.6" ry="1.8" fill="rgba(255,255,255,.55)"/>
+           <circle class="orn__ring" r="10.5" fill="none" stroke="#f2c66d" stroke-width="1.4" stroke-dasharray="3 3"/>
+         </g>`;
+      g.addEventListener('click', () => openMessage(m.id));
+      g.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMessage(m.id); }
+      });
+      frag.appendChild(g);
+    });
+
+    layer.innerHTML = '';
+    layer.appendChild(frag);
+    shown.forEach(m => { delete m.justAdded; });
+  }
+
+  /* ---------------- 留言列表 ---------------- */
+  function currentList() {
+    let arr = state.messages.slice();
+    if (state.filter === 'mine' && state.me) {
+      arr = arr.filter(m => m.name === state.me.name);
+    }
+    if (state.filter === 'latest') arr = arr.slice(-8).reverse();
+    return arr;
+  }
+
+  function renderList() {
+    const list = $('#list');
+    const arr = currentList();
+    $('#msgCount').textContent = `共 ${state.messages.length} 条`;
+    $('#sourceTag').textContent = state.source === 'shared' ? '来自分享链接' : '';
+
+    if (!arr.length) {
+      const mine = state.filter === 'mine';
+      list.innerHTML = `
+        <li class="empty">
+          <div class="empty__icon">🎄</div>
+          <div class="empty__title">${mine ? '你还没有挂上留言' : '树上还空着'}</div>
+          <div class="empty__hint">${mine ? '写下第一条，让它亮起来。' : '成为第一个在这棵树上留下话的人。'}</div>
+        </li>`;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    arr.forEach(m => {
+      const li = document.createElement('li');
+      li.className = 'msg' + (state.me && m.name === state.me.name ? ' is-mine' : '');
+      li.dataset.id = m.id;
+      li.style.animationDelay = '0ms';
+      const hue = m.hue != null ? m.hue : hashHue(m.name || '?');
+      li.innerHTML = `
+        <div class="msg__top">
+          <span class="avatar" style="background:${hueToBg(hue)}">${esc((m.name || '?').slice(0, 1).toUpperCase())}</span>
+          <span class="msg__name">${esc(m.name || '匿名')}</span>
+          <span class="msg__time">${relTime(m.ts)}</span>
+        </div>
+        <p class="msg__text">${esc(m.text)}</p>
+        <div class="msg__foot">
+          <span class="msg__tag">挂在树上</span>
+          ${state.me && m.name === state.me.name ? '<button class="msg__del" type="button">摘下来</button>' : ''}
+        </div>`;
+      const del = li.querySelector('.msg__del');
+      if (del) del.addEventListener('click', () => removeMessage(m.id));
+      li.addEventListener('click', e => {
+        if (e.target.closest('.msg__del')) return;
+        openMessage(m.id);
+      });
+      frag.appendChild(li);
+    });
+    list.innerHTML = '';
+    list.appendChild(frag);
+  }
+
+  function render() {
+    renderTree();
+    renderList();
+  }
+
+  /* ---------------- 增删 ---------------- */
+  function addMessage(text) {
+    const t = String(text || '').trim();
+    if (!t) { toast('写点什么再挂上去吧', 'err'); return false; }
+    if (t.length > CONFIG.maxText) { toast(`最多 ${CONFIG.maxText} 个字`, 'err'); return false; }
+    if (!state.me) { openIdentity($('#nameInput').value); toast('先给自己起个名字', 'err'); return false; }
+
+    const msg = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: state.me.name,
+      hue: state.me.hue,
+      text: t,
+      ts: Date.now(),
+      justAdded: true
+    };
+    state.messages.push(msg);
+    state.source = 'local';
+    persist();
+    render();
+    return true;
+  }
+
+  function removeMessage(id) {
+    const i = state.messages.findIndex(m => m.id === id);
+    if (i < 0) return;
+    state.messages.splice(i, 1);
+    persist();
+    render();
+    toast('已摘下这条留言', 'ok');
+  }
+
+  function openMessage(id) {
+    const m = state.messages.find(x => x.id === id);
+    if (!m) return;
+    $('#viewMeta').textContent = `${m.name} · ${relTime(m.ts)}`;
+    $('#viewText').textContent = m.text;
+    const dlg = $('#viewDialog');
+    if (!dlg.open) dlg.showModal();
+  }
+
+  /* ---------------- 分享 ---------------- */
+  async function share() {
+    if (!state.messages.length) {
+      toast('树上还没有留言，先写一条吧', 'err');
+      return;
+    }
+    const btn = $('#shareBtn');
+    const original = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '生成中…';
+    try {
+      const url = await buildShareUrl();
+      if (url.length > CONFIG.maxShareLength) {
+        toast(`内容较多（链接约 ${(url.length / 1000).toFixed(1)} KB），部分聊天软件可能截断`, 'err');
+      }
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch (e) {
+        // 回退：老式复制
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { copied = document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+      }
+      toast(copied ? '分享链接已复制，发给朋友吧 🎄' : '复制失败，请从地址栏手动复制', copied ? 'ok' : 'err');
+      if (!copied) {
+        $('#viewMeta').textContent = '复制下面的链接';
+        $('#viewText').textContent = url;
+        $('#viewDialog').showModal();
+      }
+    } catch (e) {
+      console.error(e);
+      toast('生成分享链接失败', 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+  }
+
+  /* ---------------- 倒计时 ---------------- */
+  function tickCountdown() {
+    const now = new Date();
+    let target = new Date(now.getFullYear(), 11, 25, 0, 0, 0);
+    if (now > target) target = new Date(now.getFullYear() + 1, 11, 25, 0, 0, 0);
+    let diff = Math.max(0, target - now);
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor(diff % 86400000 / 3600000);
+    const m = Math.floor(diff % 3600000 / 60000);
+    const s = Math.floor(diff % 60000 / 1000);
+    $('#cdD').textContent = d;
+    $('#cdH').textContent = pad(h);
+    $('#cdM').textContent = pad(m);
+    $('#cdS').textContent = pad(s);
+  }
+
+  /* ---------------- 雪花 ---------------- */
+  function initSnow() {
+    const canvas = $('#snow');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let w = 0, h = 0, dpr = 1;
+    let flakes = [];
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function resize() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.min(110, Math.floor(w / 14));
+      flakes = Array.from({ length: n }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 0.8 + Math.random() * 2.2,
+        vy: 0.25 + Math.random() * 0.75,
+        vx: (Math.random() - 0.5) * 0.3,
+        p: Math.random() * Math.PI * 2,
+        a: 0.25 + Math.random() * 0.5
+      }));
+    }
+
+    function frame(t) {
+      ctx.clearRect(0, 0, w, h);
+      for (const f of flakes) {
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(t / 1400 + f.p) * 0.28;
+        if (f.y > h + 6) { f.y = -6; f.x = Math.random() * w; }
+        if (f.x < -6) f.x = w + 6;
+        if (f.x > w + 6) f.x = -6;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(226,244,238,${f.a})`;
+        ctx.fill();
+      }
+      if (!reduce) requestAnimationFrame(frame);
+    }
+
+    resize();
+    window.addEventListener('resize', resize);
+    if (reduce) { frame(0); return; }
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bind() {
+    const textInput = $('#textInput');
+    const charCount = $('#charCount');
+
+    textInput.addEventListener('input', () => {
+      const n = textInput.value.length;
+      charCount.textContent = `${n} / ${CONFIG.maxText}`;
+      charCount.classList.toggle('is-over', n >= CONFIG.maxText);
+    });
+
+    textInput.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        $('#composer').requestSubmit();
+      }
+    });
+
+    $('#composer').addEventListener('submit', e => {
+      e.preventDefault();
+      const nameVal = $('#nameInput').value.trim();
+      if (nameVal && (!state.me || state.me.name !== nameVal)) {
+        if (!setIdentity(nameVal)) return;
+      }
+      if (!state.me) { openIdentity(nameVal); return; }
+      if (addMessage(textInput.value)) {
+        textInput.value = '';
+        charCount.textContent = `0 / ${CONFIG.maxText}`;
+        charCount.classList.remove('is-over');
+        toast('挂上去了 🎄', 'ok');
+      }
+    });
+
+    $('#clearBtn').addEventListener('click', () => {
+      textInput.value = '';
+      charCount.textContent = `0 / ${CONFIG.maxText}`;
+      charCount.classList.remove('is-over');
+      textInput.focus();
+    });
+
+    $('#identityBtn').addEventListener('click', () => openIdentity(state.me ? state.me.name : ''));
+
+    $('#idForm').addEventListener('submit', e => {
+      e.preventDefault();
+      if (setIdentity($('#idInput').value)) $('#idDialog').close();
+    });
+
+    $('#shareBtn').addEventListener('click', share);
+
+    $$('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.filter = tab.dataset.filter;
+        $$('.tab').forEach(t => {
+          const on = t === tab;
+          t.classList.toggle('is-active', on);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        renderList();
+      });
+    });
+
+    $$('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+
+    // 点击遮罩关闭
+    $$('dialog').forEach(d => {
+      d.addEventListener('click', e => {
+        if (e.target === d) d.close();
+      });
+    });
+
+    window.addEventListener('hashchange', async () => {
+      if (await importFromHash()) { render(); toast('已载入分享的圣诞树', 'ok'); }
+    });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  async function init() {
+    LocalAdapter.load();
+    const fromShare = await importFromHash();
+    buildLights();
+    renderIdentity();
+    render();
+    bind();
+    tickCountdown();
+    setInterval(tickCountdown, 1000);
+    initSnow();
+
+    if (!state.me && !fromShare) {
+      setTimeout(() => openIdentity(''), 500);
+    }
+    if (fromShare) toast('这是一棵别人分享给你的圣诞树', 'ok');
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
