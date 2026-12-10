@@ -250,6 +250,23 @@
   let meteors = [];
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // 画质档位：2 = 完整（光晕 + 高粒子），1 = 中等，0 = 最低
+  const perf = { level: 2, fps: 60, acc: 0, frames: 0 };
+  const MAX_SPARKS_BY_LEVEL = [1400, 2200, 3200];
+
+  function trackPerf(dt) {
+    perf.acc += dt * 16.667;
+    perf.frames++;
+    if (perf.acc < 1000) return;
+    perf.fps = perf.frames * 1000 / perf.acc;
+    perf.acc = 0;
+    perf.frames = 0;
+    let lv = perf.level;
+    if (perf.fps < 42 && lv > 0) lv--;
+    else if (perf.fps > 55 && lv < 2) lv++;
+    perf.level = lv;
+  }
+
   const state = {
     type: 'random',
     size: 1,
@@ -263,6 +280,11 @@
     DPR = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth;
     H = window.innerHeight;
+    // 像素总量封顶，避免高分屏上填充率爆炸
+    const budget = 3.2e6;
+    if (W * H * DPR * DPR > budget) {
+      DPR = Math.max(1, Math.sqrt(budget / (W * H)));
+    }
     for (const cv of [skyCv, fxCv]) {
       cv.width = Math.round(W * DPR);
       cv.height = Math.round(H * DPR);
@@ -271,6 +293,7 @@
     fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
     buildSkyBase();
     buildStars();
+    if (!starSprites) buildStarSprites();
   }
 
   /* ================= 天空 ================= */
@@ -336,17 +359,40 @@
     }
   }
 
+  let starSprites = null;
+  function buildStarSprites() {
+    const make = (rgb) => {
+      const s = 16;
+      const c = document.createElement('canvas');
+      c.width = c.height = s;
+      const g = c.getContext('2d');
+      const rg = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      rg.addColorStop(0, `rgba(${rgb},1)`);
+      rg.addColorStop(0.35, `rgba(${rgb},0.75)`);
+      rg.addColorStop(1, `rgba(${rgb},0)`);
+      g.fillStyle = rg;
+      g.fillRect(0, 0, s, s);
+      return c;
+    };
+    starSprites = {
+      '#ffffff': make('255,255,255'),
+      '#ffd9a8': make('255,217,168'),
+      '#bcd8ff': make('188,216,255'),
+      '#ffc6d0': make('255,198,208')
+    };
+  }
+
   function drawSky(t) {
-    skyCtx.clearRect(0, 0, W, H);
+    // skyBase 是不透明整图，直接覆盖即可，省掉一次全屏 clearRect
     if (skyBase) skyCtx.drawImage(skyBase, 0, 0, W, H);
 
+    // 星星用预渲染贴图 drawImage，比逐颗 arc() 快一个量级
     for (const s of stars) {
       const a = s.base + Math.sin(t * 0.001 * s.spd + s.ph) * s.amp;
+      const spr = starSprites[s.hue] || starSprites['#ffffff'];
+      const d = s.r * 6;
       skyCtx.globalAlpha = Math.max(0.05, a);
-      skyCtx.fillStyle = s.hue;
-      skyCtx.beginPath();
-      skyCtx.arc(s.x, s.y, s.r, 0, TAU);
-      skyCtx.fill();
+      skyCtx.drawImage(spr, s.x - d * 0.5, s.y - d * 0.5, d, d);
     }
     skyCtx.globalAlpha = 1;
 
@@ -387,7 +433,7 @@
   /* ================= 烟花 ================= */
   const rockets = [];
   const sparks = [];
-  const MAX_SPARKS = 3200;
+  function maxSparks() { return MAX_SPARKS_BY_LEVEL[perf.level]; }
 
   const PALETTES = [
     ['#ffd479', '#ffb347', '#ffe08a'],
@@ -419,10 +465,10 @@
     const type = forcedType || (state.type === 'random' ? pick(['peony', 'ring', 'willow', 'crackle', 'heart', 'spiral']) : state.type);
     const pal = pick(PALETTES);
     const size = state.size * (sizeMul || 1);
-    const push = (p) => { if (sparks.length < MAX_SPARKS) sparks.push(p); };
+    const push = (p) => { if (sparks.length < maxSparks()) sparks.push(p); };
 
     const base = {
-      x, y, px: x, py: y, life: 1, decay: 1, hue: pal, size
+      x, y, hx1: x, hy1: y, hx2: x, hy2: y, life: 1, decay: 1, hue: pal, size
     };
 
     if (type === 'peony') {
@@ -538,10 +584,10 @@
         p.vx = Math.cos(a) * sp;
         p.vy = Math.sin(a) * sp;
       }
+      p.hx2 = p.hx1; p.hy2 = p.hy1;
+      p.hx1 = p.x;  p.hy1 = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.px = p.x - p.vx * dt;
-      p.py = p.y - p.vy * dt;
       p.life -= p.decay * dt;
 
       // 二次爆裂
@@ -550,9 +596,9 @@
         for (let k = 0; k < 5; k++) {
           const a = rand(0, TAU);
           const sp = rand(0.6, 2.4);
-          if (sparks.length < MAX_SPARKS) {
+          if (sparks.length < maxSparks()) {
             sparks.push({
-              x: p.x, y: p.y, px: p.x, py: p.y,
+              x: p.x, y: p.y, hx1: p.x, hy1: p.y, hx2: p.x, hy2: p.y,
               vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
               life: 1, decay: rand(0.02, 0.04),
               r: rand(0.8, 1.6), grav: GRAV, drag: 0.97,
@@ -615,41 +661,68 @@
       ctx.fill();
     }
 
-    // 火花：用「上一帧 → 当前帧」的线段绘制，光轨才连贯
-    ctx.lineCap = 'round';
+    // 火花：按「颜色 + 亮度档」分桶批量描边
+    // 逐颗描边要 3×N 次 path 操作，分桶后只有「桶数 × 3」次
+    const buckets = new Map();
     for (const p of sparks) {
-      let a = Math.max(0, Math.min(1, p.life));
-      if (p.flicker) a *= 0.55 + Math.random() * 0.45;
-      if (a <= 0.01) continue;
+      let a = p.life;
+      if (a <= 0.02) continue;
+      if (p.flicker) a *= 0.6 + ((p.x * 7 + p.y * 13) % 10) / 25;
+      const lvl = Math.min(5, Math.max(1, Math.round(a * 5)));
+      const key = p.col + '|' + lvl;
+      let arr = buckets.get(key);
+      if (!arr) { arr = []; buckets.set(key, arr); }
+      arr.push(p);
+    }
 
-      const dx = p.x - p.px;
-      const dy = p.y - p.py;
-      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) continue;
+    // 注意：必须用 butt。round 的圆头会在相邻帧的接缝处叠加，
+    // 配合 lighter 混合会把每个接缝烧成一个亮点，光轨看起来像串珠。
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    for (const [key, arr] of buckets) {
+      const sep = key.lastIndexOf('|');
+      const col = key.slice(0, sep);
+      const alpha = (+key.slice(sep + 1)) / 5;
 
-      // 外层光晕
-      ctx.globalAlpha = a * 0.12;
-      ctx.strokeStyle = p.col;
-      ctx.lineWidth = p.r * 4.4;
+      let maxR = 0;
+      for (let i = 0; i < arr.length; i++) if (arr[i].r > maxR) maxR = arr[i].r;
+
+      if (maxR > 1.1 && perf.level >= 2) {
+        ctx.globalAlpha = alpha * 0.11;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = maxR * 4.2;
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          ctx.moveTo(p.hx2, p.hy2);
+          ctx.lineTo(p.hx1, p.hy1);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = maxR * 2.0;
       ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
-      ctx.lineTo(p.x, p.y);
+      for (let i = 0; i < arr.length; i++) {
+        const p = arr[i];
+        ctx.moveTo(p.hx2, p.hy2);
+        ctx.lineTo(p.hx1, p.hy1);
+        ctx.lineTo(p.x, p.y);
+      }
       ctx.stroke();
 
-      // 中层
-      ctx.globalAlpha = a * 0.62;
-      ctx.lineWidth = p.r * 2.1;
-      ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
-      ctx.lineTo(p.x, p.y);
-      ctx.stroke();
-
-      // 内芯
-      ctx.globalAlpha = a * 0.85;
+      ctx.globalAlpha = alpha * 0.8;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(0.5, p.r * 0.5);
+      ctx.lineWidth = Math.max(0.5, maxR * 0.45);
       ctx.beginPath();
-      ctx.moveTo(p.px, p.py);
-      ctx.lineTo(p.x, p.y);
+      for (let i = 0; i < arr.length; i++) {
+        const p = arr[i];
+        ctx.moveTo(p.hx2, p.hy2);
+        ctx.lineTo(p.hx1, p.hy1);
+        ctx.lineTo(p.x, p.y);
+      }
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -659,13 +732,20 @@
   /* ================= 主循环 ================= */
   let last = 0;
   let autoTimer = 0;
+  let lastSkyT = -1e9;
   function loop(t) {
     const dt = Math.min(3, (t - last) / 16.667 || 1);
     last = t;
+    trackPerf(dt);
 
-    drawSky(t);
+    // 星空只需 30fps（闪烁本身很慢），省下一半的全屏合成
+    if (t - lastSkyT > 30) {
+      drawSky(t);
+      lastSkyT = t;
+    }
     update(dt);
-    drawFx();
+    // 空闲时不重绘烟花层，避免持续做无意义的全屏合成
+    if (sparks.length || rockets.length) drawFx();
 
     if (state.auto) {
       autoTimer -= dt;
